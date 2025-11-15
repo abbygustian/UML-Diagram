@@ -1,0 +1,105 @@
+sequenceDiagram
+    actor CalonMhs as Calon Mahasiswa
+    participant UI as Web Interface
+    participant PMBController as PMB Controller
+    participant ValidationService as Validation Service
+    participant Database as Database
+    participant PaymentGateway as Payment Gateway
+    participant NotifService as Notification Service
+    participant AdminPanel as Admin Panel
+
+    Note over CalonMhs,AdminPanel: Skenario: Pendaftaran Mahasiswa Baru (PMB)
+
+    %% Step 1: Registrasi Awal
+    CalonMhs->>UI: Buka form pendaftaran PMB
+    UI->>PMBController: initRegistration()
+    PMBController->>Database: generateNoPendaftaran()
+    Database-->>PMBController: noPendaftaran
+    PMBController-->>UI: formReady(noPendaftaran)
+    UI-->>CalonMhs: Tampilkan form dengan no pendaftaran
+
+    %% Step 2: Isi Data & Upload Dokumen
+    CalonMhs->>UI: Isi data pribadi & pilih program studi
+    CalonMhs->>UI: Upload dokumen (KTP, Ijazah, Foto)
+    UI->>PMBController: submitRegistration(data, documents)
+    
+    %% Step 3: Validasi Data
+    PMBController->>ValidationService: validatePersonalData(data)
+    
+    alt Data Valid
+        ValidationService-->>PMBController: validationSuccess
+        
+        PMBController->>ValidationService: validateDocuments(documents)
+        
+        alt Dokumen Valid
+            ValidationService-->>PMBController: documentsValid
+            PMBController->>Database: saveRegistration(data)
+            Database-->>PMBController: registrationSaved
+            
+            %% Step 4: Proses Pembayaran
+            PMBController->>PaymentGateway: createPaymentInvoice(noPendaftaran)
+            PaymentGateway-->>PMBController: invoiceDetails
+            PMBController-->>UI: showPaymentPage(invoice)
+            UI-->>CalonMhs: Tampilkan halaman pembayaran
+            
+            CalonMhs->>UI: Lakukan pembayaran
+            UI->>PaymentGateway: processPayment(invoiceId, method)
+            PaymentGateway->>PaymentGateway: Validasi pembayaran
+            
+            alt Pembayaran Berhasil
+                PaymentGateway-->>PMBController: paymentSuccess
+                PMBController->>Database: updateStatus(noPendaftaran, "Menunggu Verifikasi")
+                Database-->>PMBController: statusUpdated
+                
+                %% Step 5: Notifikasi
+                PMBController->>NotifService: sendNotification(calonMhs, "Pembayaran Berhasil")
+                NotifService-->>CalonMhs: Email/SMS konfirmasi pembayaran
+                
+                PMBController->>NotifService: sendNotification(admin, "Pendaftar Baru")
+                NotifService-->>AdminPanel: Notifikasi pendaftar baru
+                
+                PMBController-->>UI: registrationSuccess
+                UI-->>CalonMhs: Tampilkan status "Menunggu Verifikasi"
+                
+                %% Step 6: Verifikasi Admin
+                Note over AdminPanel: Admin melakukan verifikasi dokumen
+                AdminPanel->>PMBController: reviewApplication(noPendaftaran)
+                PMBController->>Database: getApplicationDetails(noPendaftaran)
+                Database-->>AdminPanel: applicationData
+                
+                alt Dokumen Disetujui
+                    AdminPanel->>PMBController: approveApplication(noPendaftaran)
+                    PMBController->>Database: updateStatus(noPendaftaran, "Diterima")
+                    PMBController->>Database: createMahasiswaAccount(data)
+                    Database-->>PMBController: nimGenerated
+                    
+                    PMBController->>NotifService: sendNotification(calonMhs, "Diterima + NIM")
+                    NotifService-->>CalonMhs: Email penerimaan dengan NIM
+                    
+                    PMBController-->>AdminPanel: approvalSuccess
+                    
+                else Dokumen Ditolak
+                    AdminPanel->>PMBController: rejectApplication(noPendaftaran, reason)
+                    PMBController->>Database: updateStatus(noPendaftaran, "Ditolak")
+                    PMBController->>NotifService: sendNotification(calonMhs, reason)
+                    NotifService-->>CalonMhs: Email penolakan dengan alasan
+                    PMBController-->>AdminPanel: rejectionProcessed
+                end
+                
+            else Pembayaran Gagal
+                PaymentGateway-->>PMBController: paymentFailed(reason)
+                PMBController-->>UI: showError(reason)
+                UI-->>CalonMhs: Tampilkan pesan error pembayaran
+            end
+            
+        else Dokumen Tidak Valid
+            ValidationService-->>PMBController: documentsInvalid(errors)
+            PMBController-->>UI: showValidationError(errors)
+            UI-->>CalonMhs: Tampilkan error dokumen
+        end
+        
+    else Data Tidak Valid
+        ValidationService-->>PMBController: validationFailed(errors)
+        PMBController-->>UI: showValidationError(errors)
+        UI-->>CalonMhs: Tampilkan error validasi
+    end

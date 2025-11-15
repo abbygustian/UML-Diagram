@@ -1,0 +1,136 @@
+sequenceDiagram
+    actor Mhs as Mahasiswa
+    participant UI as Web Interface
+    participant KRSController as KRS Controller
+    participant KRSManager as KRS Manager
+    participant PrereqRule as Prerequisite Rule
+    participant SKSRule as SKS Limit Rule
+    participant ScheduleRule as Schedule Conflict Rule
+    participant Database as Database
+    participant NotifService as Notification Service
+    participant DosenPA as Dosen PA
+
+    Note over Mhs,DosenPA: Skenario: Validasi KRS dengan Pengecekan Prasyarat
+
+    %% Step 1: Mahasiswa Akses KRS
+    Mhs->>UI: Buka halaman Isi KRS
+    UI->>KRSController: getAvailableCourses(nim)
+    KRSController->>Database: getMahasiswaInfo(nim)
+    Database-->>KRSController: mahasiswaData(semester, ipk)
+    
+    KRSController->>Database: getCourseList(semester)
+    Database-->>KRSController: availableCourses
+    KRSController-->>UI: displayCourses(courses)
+    UI-->>Mhs: Tampilkan daftar mata kuliah
+
+    %% Step 2: Mahasiswa Pilih Mata Kuliah
+    Mhs->>UI: Pilih mata kuliah (kode: IF301, SKS: 3)
+    Mhs->>UI: Pilih mata kuliah (kode: IF302, SKS: 4)
+    Mhs->>UI: Pilih mata kuliah (kode: IF303, SKS: 3)
+    UI->>UI: updateTotalSKS(10)
+    UI-->>Mhs: Tampilkan total SKS sementara: 10
+
+    %% Step 3: Submit KRS
+    Mhs->>UI: Submit KRS
+    UI->>KRSController: submitKRS(nim, selectedCourses)
+    KRSController->>Database: createEnrollment(nim, courses)
+    Database-->>KRSController: enrollmentId
+    
+    %% Step 4: Validasi KRS Manager
+    KRSController->>KRSManager: validateKRS(enrollmentId)
+    
+    %% Step 4a: Validasi Prasyarat
+    KRSManager->>PrereqRule: validate(enrollmentId)
+    PrereqRule->>Database: getCompletedCourses(nim)
+    Database-->>PrereqRule: completedCourses[]
+    
+    PrereqRule->>Database: getPrerequisites(selectedCourses)
+    Database-->>PrereqRule: prerequisites[]
+    
+    PrereqRule->>PrereqRule: checkPrerequisites()
+    
+    alt Prasyarat Terpenuhi
+        PrereqRule-->>KRSManager: prerequisitesValid
+        
+        %% Step 4b: Validasi Batas SKS
+        KRSManager->>SKSRule: validate(enrollmentId)
+        SKSRule->>Database: getCurrentSemesterSKS(nim)
+        Database-->>SKSRule: currentSKS(10)
+        
+        SKSRule->>SKSRule: checkSKSLimit(10, maxSKS: 24)
+        
+        alt SKS Dalam Batas
+            SKSRule-->>KRSManager: sksLimitValid
+            
+            %% Step 4c: Validasi Jadwal Bentrok
+            KRSManager->>ScheduleRule: validate(enrollmentId)
+            ScheduleRule->>Database: getSelectedSchedules(enrollmentId)
+            Database-->>ScheduleRule: schedules[]
+            
+            ScheduleRule->>ScheduleRule: checkScheduleConflicts()
+            
+            alt Tidak Ada Bentrok
+                ScheduleRule-->>KRSManager: noScheduleConflict
+                
+                %% Step 5: Semua Validasi Lolos
+                KRSManager-->>KRSController: validationSuccess
+                KRSController->>Database: updateEnrollmentStatus(enrollmentId, "Pending Approval")
+                Database-->>KRSController: statusUpdated
+                
+                %% Step 6: Kirim Notifikasi ke Dosen PA
+                KRSController->>Database: getDosenPA(nim)
+                Database-->>KRSController: dosenPAInfo
+                
+                KRSController->>NotifService: sendNotification(dosenPA, "KRS Menunggu Approval")
+                NotifService-->>DosenPA: Email/Notif KRS baru
+                
+                %% Step 7: Response ke Mahasiswa
+                KRSController-->>UI: krsSubmitted(status: "Pending Approval")
+                UI-->>Mhs: "KRS berhasil disubmit. Menunggu persetujuan Dosen PA"
+                
+                %% Step 8: Dosen PA Review & Approve
+                Note over DosenPA: Dosen PA melakukan review KRS
+                DosenPA->>UI: Buka dashboard approval KRS
+                UI->>KRSController: getKRSForApproval(nipDosenPA)
+                KRSController->>Database: getPendingKRS(nipDosenPA)
+                Database-->>UI: pendingKRSList[]
+                
+                DosenPA->>UI: Review KRS mahasiswa (enrollmentId)
+                UI->>KRSController: getKRSDetails(enrollmentId)
+                KRSController->>Database: getEnrollmentDetails(enrollmentId)
+                Database-->>UI: krsDetails
+                
+                DosenPA->>UI: Approve KRS
+                UI->>KRSController: approveKRS(enrollmentId)
+                KRSController->>Database: updateEnrollmentStatus(enrollmentId, "Approved")
+                Database-->>KRSController: statusUpdated
+                
+                KRSController->>NotifService: sendNotification(mahasiswa, "KRS Disetujui")
+                NotifService-->>Mhs: Email/Notif KRS disetujui
+                
+                KRSController-->>UI: approvalSuccess
+                UI-->>DosenPA: "KRS berhasil disetujui"
+                
+            else Ada Jadwal Bentrok
+                ScheduleRule-->>KRSManager: scheduleConflict(conflicts[])
+                KRSManager-->>KRSController: validationFailed("Jadwal bentrok", conflicts)
+                KRSController->>Database: updateEnrollmentStatus(enrollmentId, "Rejected")
+                KRSController-->>UI: showError("Jadwal bentrok", conflictDetails)
+                UI-->>Mhs: "KRS ditolak: Jadwal mata kuliah bentrok"
+            end
+            
+        else SKS Melebihi Batas
+            SKSRule-->>KRSManager: sksLimitExceeded(currentSKS: 10, maxSKS: 24)
+            KRSManager-->>KRSController: validationFailed("SKS melebihi batas")
+            KRSController->>Database: updateEnrollmentStatus(enrollmentId, "Rejected")
+            KRSController-->>UI: showError("Total SKS melebihi batas maksimal 24")
+            UI-->>Mhs: "KRS ditolak: Total SKS melebihi batas"
+        end
+        
+    else Prasyarat Tidak Terpenuhi
+        PrereqRule-->>KRSManager: prerequisitesNotMet(missingCourses[])
+        KRSManager-->>KRSController: validationFailed("Prasyarat tidak terpenuhi", missingCourses)
+        KRSController->>Database: updateEnrollmentStatus(enrollmentId, "Rejected")
+        KRSController-->>UI: showError("Prasyarat tidak terpenuhi", missingCoursesList)
+        UI-->>Mhs: "KRS ditolak: Anda belum menyelesaikan mata kuliah prasyarat"
+    end

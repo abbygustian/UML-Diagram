@@ -1,0 +1,152 @@
+classDiagram
+    %% Base Class User dengan inheritance
+    class User {
+        <<abstract>>
+        -String userId
+        -String nama
+        -String email
+        -String password
+        -Date tanggalDaftar
+        +login() bool
+        +logout() void
+        +updateProfile() void
+    }
+
+    class Mahasiswa {
+        -String nim
+        -String programStudi
+        -int semester
+        -float ipk
+        +daftarKRS() void
+        +lihatNilai() List~Grade~
+        +lihatJadwal() List~Schedule~
+    }
+
+    class Dosen {
+        -String nip
+        -String departemen
+        -List~String~ keahlian
+        +inputNilai(Grade) void
+        +approveKRS(Enrollment) bool
+        +lihatJadwalMengajar() List~Schedule~
+    }
+
+    class Admin {
+        -String nip
+        -String role
+        +kelolaPengguna() void
+        +kelolaJadwal() void
+        +generateLaporan() Report
+    }
+
+    class CalonMahasiswa {
+        -String noPendaftaran
+        -String statusPendaftaran
+        -Date tanggalDaftar
+        +daftarPMB() void
+        +uploadDokumen() void
+        +cekStatusPendaftaran() String
+    }
+
+    %% Core Classes
+    class Course {
+        -String kodeMatKul
+        -String namaMatKul
+        -int sks
+        -String deskripsi
+        -List~String~ prasyarat
+        +getPrerequisites() List~Course~
+        +isAvailable() bool
+        +getSchedules() List~Schedule~
+    }
+
+    class Enrollment {
+        -String enrollmentId
+        -Date tanggalDaftar
+        -String status
+        -int semester
+        +validatePrerequisites() bool
+        +validateSKS() bool
+        +approve() void
+        +reject(String reason) void
+    }
+
+    class Schedule {
+        -String scheduleId
+        -String hari
+        -Time jamMulai
+        -Time jamSelesai
+        -String ruangan
+        -int kapasitas
+        +isAvailable() bool
+        +checkConflict(Schedule) bool
+    }
+
+    class Grade {
+        -String gradeId
+        -float nilaiAngka
+        -String nilaiHuruf
+        -Date tanggalInput
+        +calculateGPA() float
+        +isLulus() bool
+    }
+
+    class Payment {
+        -String paymentId
+        -float jumlah
+        -Date tanggalBayar
+        -String metodeBayar
+        -String status
+        +processPayment() bool
+        +verifyPayment() bool
+        +generateInvoice() Invoice
+    }
+
+    class KRSManager {
+        -int maxSKS
+        +validateKRS(Enrollment) bool
+        +checkTotalSKS(Mahasiswa) int
+        +applyValidationRules() bool
+    }
+
+    class ValidationRule {
+        <<interface>>
+        +validate(Enrollment) bool
+    }
+
+    class CoursePrerequisite {
+        +validate(Enrollment) bool
+    }
+
+    class SKSLimitRule {
+        -int maxSKS
+        +validate(Enrollment) bool
+    }
+
+    class ScheduleConflictRule {
+        +validate(Enrollment) bool
+    }
+
+    %% Relationships
+    User <|-- Mahasiswa
+    User <|-- Dosen
+    User <|-- Admin
+    User <|-- CalonMahasiswa
+
+    Mahasiswa "1" *-- "0..*" Enrollment : memiliki
+    Course "1" --o "0..*" Enrollment : terdaftar di
+    Dosen "1" --o "0..*" Course : mengajar
+    
+    Course "1" *-- "1..*" Schedule : memiliki
+    Schedule "0..*" --o "1" Dosen : diampu oleh
+
+    Enrollment "1" *-- "0..1" Grade : memiliki
+    Mahasiswa "1" --o "0..*" Payment : membayar
+
+    KRSManager "1" --> "0..*" ValidationRule : menggunakan
+    ValidationRule <|.. CoursePrerequisite
+    ValidationRule <|.. SKSLimitRule
+    ValidationRule <|.. ScheduleConflictRule
+
+    KRSManager --> Enrollment : memvalidasi
+    Enrollment --> Course : mengakses

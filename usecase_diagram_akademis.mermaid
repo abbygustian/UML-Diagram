@@ -1,0 +1,111 @@
+graph TB
+    %% Actors
+    Mahasiswa([Mahasiswa])
+    Dosen([Dosen])
+    Admin([Admin Akademik])
+    SistemPMB([Sistem PMB])
+    DosenPA([Dosen PA])
+
+    %% Use Cases - Mahasiswa
+    DaftarKRS[Daftar KRS]
+    IsiKRS[Isi KRS]
+    LihatJadwal[Lihat Jadwal Kuliah]
+    LihatNilai[Lihat Nilai]
+    CetakTranskrip[Generate Transkrip]
+    BayarUKT[Bayar UKT]
+    PresensiKuliah[Presensi Kuliah]
+    
+    %% Use Cases - Dosen
+    InputNilai[Input Nilai Mahasiswa]
+    LihatJadwalMengajar[Lihat Jadwal Mengajar]
+    ApproveKRS[Approve KRS]
+    LihatPresensi[Lihat Presensi Mahasiswa]
+    UploadMateri[Upload Materi Kuliah]
+    
+    %% Use Cases - Admin
+    KelolaJadwal[Kelola Jadwal Kuliah]
+    KelolaMataKuliah[Kelola Mata Kuliah]
+    KelolaPengguna[Kelola Data Pengguna]
+    GenerateLaporan[Generate Laporan Akademik]
+    VerifikasiPembayaran[Verifikasi Pembayaran]
+    
+    %% Use Cases - PMB
+    DaftarPMB[Daftar Mahasiswa Baru]
+    UploadDokumen[Upload Dokumen PMB]
+    CekStatusPMB[Cek Status Pendaftaran]
+    VerifikasiDokumen[Verifikasi Dokumen]
+    
+    %% Supporting Use Cases
+    ValidasiPrerequisite[Validasi Prasyarat]
+    CekBatasSKS[Cek Batas SKS]
+    CekJadwalBentrok[Cek Jadwal Bentrok]
+    KirimNotifikasi[Kirim Notifikasi]
+    Login[Login Sistem]
+
+    %% Mahasiswa Connections
+    Mahasiswa --> DaftarKRS
+    Mahasiswa --> IsiKRS
+    Mahasiswa --> LihatJadwal
+    Mahasiswa --> LihatNilai
+    Mahasiswa --> CetakTranskrip
+    Mahasiswa --> BayarUKT
+    Mahasiswa --> PresensiKuliah
+    Mahasiswa --> Login
+    
+    %% Dosen Connections
+    Dosen --> InputNilai
+    Dosen --> LihatJadwalMengajar
+    Dosen --> LihatPresensi
+    Dosen --> UploadMateri
+    Dosen --> Login
+    
+    %% Dosen PA Connections
+    DosenPA --> ApproveKRS
+    DosenPA --> Login
+    
+    %% Admin Connections
+    Admin --> KelolaJadwal
+    Admin --> KelolaMataKuliah
+    Admin --> KelolaPengguna
+    Admin --> GenerateLaporan
+    Admin --> VerifikasiPembayaran
+    Admin --> Login
+    
+    %% PMB Connections
+    SistemPMB --> DaftarPMB
+    SistemPMB --> UploadDokumen
+    SistemPMB --> CekStatusPMB
+    Admin --> VerifikasiDokumen
+    
+    %% Include Relationships
+    IsiKRS -.->|include| ValidasiPrerequisite
+    IsiKRS -.->|include| CekBatasSKS
+    IsiKRS -.->|include| CekJadwalBentrok
+    
+    ApproveKRS -.->|include| ValidasiPrerequisite
+    ApproveKRS -.->|include| KirimNotifikasi
+    
+    DaftarPMB -.->|include| UploadDokumen
+    
+    InputNilai -.->|include| KirimNotifikasi
+    
+    BayarUKT -.->|include| KirimNotifikasi
+    
+    %% Extend Relationships
+    CetakTranskrip -.->|extend| LihatNilai
+    
+    VerifikasiPembayaran -.->|extend| BayarUKT
+    
+    VerifikasiDokumen -.->|extend| DaftarPMB
+
+    %% Styling
+    classDef actor fill:#e1f5ff,stroke:#01579b,stroke-width:2px
+    classDef usecase fill:#fff9c4,stroke:#f57f17,stroke-width:2px
+    classDef include fill:#c8e6c9,stroke:#388e3c,stroke-width:1px
+    
+    class Mahasiswa,Dosen,Admin,SistemPMB,DosenPA actor
+    class DaftarKRS,IsiKRS,LihatJadwal,LihatNilai,CetakTranskrip,BayarUKT,PresensiKuliah usecase
+    class InputNilai,LihatJadwalMengajar,ApproveKRS,LihatPresensi,UploadMateri usecase
+    class KelolaJadwal,KelolaMataKuliah,KelolaPengguna,GenerateLaporan,VerifikasiPembayaran usecase
+    class DaftarPMB,UploadDokumen,CekStatusPMB,VerifikasiDokumen usecase
+    class ValidasiPrerequisite,CekBatasSKS,CekJadwalBentrok,KirimNotifikasi,Login include
